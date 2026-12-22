@@ -62,6 +62,52 @@
             pointer-events: none;
         }
 
+        /* Pantalla de inicio */
+        #startOverlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            background: rgba(0, 0, 0, 0.92);
+            z-index: 30;
+            transition: opacity 0.6s ease, visibility 0.6s ease;
+        }
+
+        #startOverlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        #startBtn {
+            appearance: none;
+            border: 1px solid rgba(232, 172, 192, 0.45);
+            background: linear-gradient(155deg, rgba(56, 20, 32, 0.92), rgba(24, 9, 15, 0.95));
+            color: #f6e8ed;
+            font-family: Georgia, "Times New Roman", serif;
+            font-style: italic;
+            font-size: 18px;
+            letter-spacing: 0.04em;
+            padding: 12px 30px;
+            border-radius: 999px;
+            cursor: pointer;
+            box-shadow: 0 8px 30px rgba(190, 96, 128, 0.25), inset 0 1px 0 rgba(255, 224, 236, 0.14);
+            transition: transform 0.18s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+        }
+
+        #startBtn:hover {
+            transform: scale(1.04);
+            border-color: rgba(246, 200, 216, 0.72);
+            box-shadow: 0 10px 36px rgba(190, 96, 128, 0.40), inset 0 1px 0 rgba(255, 224, 236, 0.20);
+        }
+
+        #startBtn:active {
+            transform: scale(0.97);
+        }
+
         #hint {
             position: fixed;
             top: 14px;
@@ -84,6 +130,40 @@
 
         #hint.hidden {
             opacity: 0;
+        }
+
+        /* Letra sincronizada flotante arriba del ramo */
+        #lyricsBox {
+            position: fixed;
+            top: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(92vw, 560px);
+            text-align: center;
+            pointer-events: none;
+            z-index: 16;
+            transition: opacity 0.45s ease;
+        }
+
+        #lyricsBox.hidden {
+            opacity: 0;
+        }
+
+        #lyricLine {
+            font-family: Georgia, "Times New Roman", serif;
+            font-style: italic;
+            font-size: clamp(15px, 2.3vw, 22px);
+            line-height: 1.35;
+            color: #f6e8ed;
+            text-shadow:
+                0 2px 10px rgba(0, 0, 0, 0.95),
+                0 0 18px rgba(206, 128, 154, 0.55);
+            transition: opacity 0.28s ease, transform 0.28s ease;
+        }
+
+        #lyricLine.changing {
+            opacity: 0;
+            transform: translateY(6px);
         }
 
         /* Tarjeta de dedicatoria */
@@ -204,6 +284,11 @@
             transform: scale(0.96);
         }
 
+        #musicBtn.playing {
+            border-color: rgba(232, 172, 192, 0.55);
+            background: rgba(56, 22, 34, 0.85);
+        }
+
         @media (max-width: 560px) {
             .controls {
                 right: auto;
@@ -230,10 +315,19 @@
 </head>
 
 <body>
+    <div id="startOverlay">
+        <button id="startBtn" type="button">Construir ramo</button>
+    </div>
+
     <div id="stage" class="stage">
         <canvas id="scene" aria-label="Ramo interactivo de flores en ASCII"></canvas>
     </div>
 
+    <div id="lyricsBox" class="hidden" aria-live="polite">
+        <div id="lyricLine">♪</div>
+    </div>
+
+    <audio id="bgMusic" src="No Puedo Dejar De Decir Que Te Quiero.mp3" preload="auto" loop></audio>
 
     <div id="dedication" class="hidden" role="note" aria-label="Dedicatoria">
         <button id="closeDedication" type="button" aria-label="Cerrar dedicatoria">&times;</button>
@@ -243,6 +337,7 @@
     </div>
 
     <div class="controls">
+        <button id="musicBtn" type="button">▶ Música</button>
         <button id="dedBtn" type="button">Mensaje</button>
         <button id="qualityBtn" type="button">Calidad: Alta</button>
         <button id="toggleBtn" type="button">Pausa</button>
@@ -282,7 +377,7 @@
             const BREATH = 0.06;
             const NOD = 1.5;
             const GLOW_BREATH = 0.06;
-            const FILL_HEAD = 0.65; // Destello suave al armarse sin quemar los pétalos
+            const FILL_HEAD = 0.65;
             const CAUSTIC = 0.16;
             const CAUSTIC_SHARPNESS = 12;
 
@@ -303,7 +398,7 @@
             const SMOOTHING = 0.18;
             const BRIGHTNESS = 1.04;
             const CHAR_GAIN = 0.98;
-            const CELL_FILL = 0.04; // Mantiene separación nítida entre caracteres ASCII
+            const CELL_FILL = 0.04;
 
             const LUMA_R = 0.2126;
             const LUMA_G = 0.7152;
@@ -365,7 +460,7 @@
                 [184, 134, 144],
             ];
 
-            // ---------- Paletas botánicas aterciopeladas (sin saturar a blanco puro) ----------
+            // ---------- Paletas botánicas aterciopeladas ----------
             const STEM_COLOR = [70, 102, 56];
             const LEAF_DARK = [34, 58, 32];
             const LEAF_COLOR = [68, 104, 56];
@@ -449,14 +544,12 @@
             };
 
             // ---------- Composición orgánica del primer ramo ----------
-            // 3 Lirios blancos en diagonal orgánica
             const LILY_SPECS = [
                 { x: 0.42, y: 0.61, z: 0.10, size: 0.175, axis: [-0.14, 0.18, 0.97], spin: 18, times: [2.05, 3.25] },
                 { x: 0.55, y: 0.40, z: 0.04, size: 0.155, axis: [0.16, 0.28, 0.94], spin: -26, times: [2.20, 3.35] },
                 { x: 0.61, y: 0.72, z: 0.11, size: 0.172, axis: [0.22, 0.15, 0.96], spin: 34, times: [2.28, 3.45] },
             ];
 
-            // 1 Capullo de lirio verde-crema arriba a la izquierda
             const BUD_SPEC = {
                 base: [0.45, 0.42, 0.00],
                 axis: [-0.18, 0.96, 0.18],
@@ -466,7 +559,6 @@
                 times: [1.90, 2.85],
             };
 
-            // Gerberas (2 blancas + 2 rosa/baya igual que el primer ramo)
             const GERBERA_SPECS = [
                 [0.28, 0.78, 0.09, 0.118, [-0.26, 0.20, 0.94], "white", [2.30, 3.40]],
                 [0.42, 0.94, 0.14, 0.118, [-0.08, 0.16, 0.98], "pink", [2.40, 3.50]],
@@ -474,7 +566,6 @@
                 [0.68, 0.49, 0.03, 0.116, [0.30, 0.24, 0.92], "pink", [2.36, 3.46]],
             ];
 
-            // 5 Tulipanes complementarios (terracota, malva, rosa baya y ciruela)
             const TULIP_SPECS = [
                 [0.20, 0.67, 0.03, [-0.30, 0.92, 0.24], 0.122, 0.052, "terracotta", 14, [1.85, 2.82]],
                 [0.27, 0.43, 0.00, [-0.28, 0.94, 0.20], 0.118, 0.048, "mauve", 22, [1.92, 2.88]],
@@ -500,11 +591,8 @@
             ];
 
             const LEAF_SPECS = [
-                // Hoja alta central-izquierda característica con borde salvia
                 [[[0.48, 0.48], [0.44, 0.30], [0.41, 0.19], [0.40, 0.15]], 0.036, 16, -0.05],
-                // Brizna fina oscura arriba-centro-derecha
                 [[[0.54, 0.38], [0.59, 0.25], [0.56, 0.16], [0.53, 0.13]], 0.011, 20, -0.07],
-                // Hojas laterales superiores y medias
                 [[[0.43, 0.68], [0.27, 0.48], [0.19, 0.40], [0.16, 0.37]], 0.028, 22, -0.05],
                 [[[0.62, 0.58], [0.76, 0.47], [0.85, 0.40], [0.88, 0.38]], 0.026, -24, -0.04],
                 [[[0.64, 0.72], [0.78, 0.60], [0.85, 0.54], [0.88, 0.51]], 0.026, -18, -0.02],
@@ -745,7 +833,7 @@
                 return sample[Math.min(sample.length - 1, Math.floor((pct / 100) * sample.length))] || 1e-6;
             }
 
-            // ---------- Lirios blancos con sombreado sedoso ----------
+            // ---------- Lirios blancos ----------
             class Lily {
                 static STEPS = 32;
                 constructor(spec, rng) {
@@ -805,7 +893,6 @@
                                 if (speck > 0) c = mix3(c, LILY_SPECK, speck);
                                 c = mix3(c, LILY_WHITE, 0.44 * rim);
 
-                                // Contraste suave entre borde iluminado y centro acanalado
                                 const sideSh = 0.66 + 0.28 * (1 - 0.35 * (1 - av)) + 0.26 * rim - 0.16 * vein;
                                 colR[idx] = c[0] * sideSh; colG[idx] = c[1] * sideSh; colB[idx] = c[2] * sideSh;
                             }
@@ -927,7 +1014,7 @@
                 }
             }
 
-            // ---------- Capullo de lirio verde-crema ----------
+            // ---------- Capullo de lirio ----------
             class Bud {
                 constructor(spec, rng) {
                     this.base = world(spec.base[0], spec.base[1], spec.base[2]);
@@ -974,7 +1061,7 @@
                 }
             }
 
-            // ---------- Gerberas (pétalos radiales bien definidos y sombreados) ----------
+            // ---------- Gerberas ----------
             class Gerbera {
                 constructor(spec, rng) {
                     const [x, y, z, radius, axis, palName, times] = spec;
@@ -1082,7 +1169,7 @@
                 }
             }
 
-            // ---------- Tulipanes (terracota, malva, rosa baya y ciruela) ----------
+            // ---------- Tulipanes ----------
             class Tulip {
                 constructor(spec, rng) {
                     const [x, y, z, axis, height, radius, palName, spin, times] = spec;
@@ -1177,7 +1264,7 @@
                 }
             }
 
-            // ---------- Papel envoltorio vino tinto con alas amplias y malla fina ----------
+            // ---------- Papel envoltorio vino tinto ----------
             class Wrapper {
                 constructor() {
                     this.back = this._buildBackCollar();
@@ -1264,7 +1351,7 @@
                 }
             }
 
-            // ---------- Lazo de raso vino tinto aterciopelado ----------
+            // ---------- Lazo de raso vino tinto ----------
             class Ribbon {
                 constructor() {
                     const posArr = [], colRArr = [], colGArr = [], colBArr = [], uArr = [];
@@ -1298,17 +1385,14 @@
                     const wLoop = (n) => Float32Array.from({ length: n }, (_, i) => 0.020 + 0.028 * Math.sin((Math.PI * i) / (n - 1)));
                     const wTail = (n) => Float32Array.from({ length: n }, (_, i) => 0.020 + 0.013 * (i / (n - 1)));
 
-                    // Lazadas amplias y redondeadas
                     pushBand(bezier([[0.495, 1.308, 0.16], [0.408, 1.236, 0.18], [0.326, 1.262, 0.16], [0.312, 1.326, 0.14]], 36), wLoop(36), 0.015, 0.42, 0.14, 0.44);
                     pushBand(bezier([[0.312, 1.326, 0.14], [0.330, 1.396, 0.16], [0.420, 1.376, 0.17], [0.495, 1.330, 0.16]], 36), wLoop(36), 0.008, 0.35, 0.44, 0.72);
                     pushBand(bezier([[0.505, 1.308, 0.16], [0.592, 1.238, 0.18], [0.674, 1.264, 0.16], [0.688, 1.330, 0.14]], 36), wLoop(36), 0.015, 0.45, 0.14, 0.44);
                     pushBand(bezier([[0.688, 1.330, 0.14], [0.668, 1.400, 0.16], [0.580, 1.378, 0.17], [0.505, 1.330, 0.16]], 36), wLoop(36), 0.008, 0.38, 0.44, 0.72);
 
-                    // Colas colgantes suaves en cola de golondrina
                     pushBand(bezier([[0.486, 1.330, 0.17], [0.436, 1.406, 0.17], [0.398, 1.478, 0.16], [0.368, 1.568, 0.14]], 38), wTail(38), 0.01, 0.30, 0.48, 0.98, true);
                     pushBand(bezier([[0.514, 1.330, 0.17], [0.564, 1.412, 0.17], [0.594, 1.490, 0.16], [0.614, 1.594, 0.14]], 38), wTail(38), 0.01, 0.32, 0.48, 0.98, true);
 
-                    // Nudo central
                     for (let i = 0; i < 18; i++) {
                         const sv = -1 + (2 * i) / 17;
                         for (let j = 0; j < 20; j++) {
@@ -1467,7 +1551,6 @@
                     };
                     for (const [pts, r] of FLOWER_STEMS) pushStem(pts, r, 38, -1);
 
-                    // Tallos inferiores visibles saliendo bajo la falda del papel vino
                     const lowerStems = 15;
                     for (let i = 0; i < lowerStems; i++) {
                         const t = i / (lowerStems - 1), xTop = 0.455 + t * 0.09;
@@ -1769,7 +1852,6 @@
                     this._flushLayer(0.42, 1.45, 0.95, PETAL_M);
                 }
 
-                // Despliega el papel desde la cintura estrecha (forma de reloj de arena -> cono amplio)
                 _drawWrapLayer(part, turnT, tStart, tLen, seconds, glow) {
                     const fill = ((seconds - tStart) / tLen) * 1.24;
                     if (fill <= 0) return;
@@ -1845,27 +1927,22 @@
                     this._fillSmoke(seconds, phase);
                     this._drawDriftPetals(seconds, phase, false);
 
-                    // 1. Papel trasero en reloj de arena que se abre en abanico
                     this._beginLayer();
                     this._drawWrapLayer(this.wrapper.back, turnT, 0.15, 1.25, seconds, wrapGlow);
                     this._flushLayer(0.88, 1.50, 1.02, WRAP_M);
 
-                    // 2. Tallos brotando desde el centro hacia arriba y abajo
                     this._beginLayer();
                     this._drawSwayPts(this.stems.pos, this.stems.colR, this.stems.colG, this.stems.colB, turnT, this.stems.u, 0.95, 1.00, seconds, seconds > 2.6, 1.0);
                     this._flushLayer(0.84, 1.85, 1.02, GREEN_M);
 
-                    // 3. Hojas y ramitas desplegándose
                     this._beginLayer();
                     this._drawSwayPts(this.leaves.pos, this.leaves.colR, this.leaves.colG, this.leaves.colB, turnT, this.leaves.u, 1.20, 1.10, seconds, seconds > 2.9, 1.0);
                     this._flushLayer(0.90, 1.85, 1.04, GREEN_M);
 
-                    // 4. Nube (gypsophila) sutil
                     this._beginLayer();
                     this._drawSwayPts(this.babyBreath.pos, this.babyBreath.colR, this.babyBreath.colG, this.babyBreath.colB, turnT, this.babyBreath.s, 1.95, 1.40, seconds, seconds > 4.0, 1.0);
                     this._flushLayer(0.50, 1.65, 1.08, FILAMENT_M);
 
-                    // 5. Flores ordenadas en profundidad 3D
                     let bloomSum = 0, glowSum = 0, flowerCount = 0;
                     const focal = [];
                     const pushFocal = (type, obj, idx = 0) => {
@@ -2106,7 +2183,6 @@
                         }
                     }
 
-                    // 6. Pliegues frontales y falda del papel vino tinto
                     for (let fi = 0; fi < this.wrapper.frontFolds.length; fi++) {
                         this._beginLayer();
                         this._drawWrapLayer(this.wrapper.frontFolds[fi], turnT, 0.30 + fi * 0.04, 1.15, seconds, wrapGlow);
@@ -2116,15 +2192,12 @@
                     this._drawWrapLayer(this.wrapper.skirt, turnT, 0.24, 1.12, seconds, wrapGlow);
                     this._flushLayer(0.88, 1.58, 1.02, WRAP_M);
 
-                    // 7. Lazo de raso vino atándose al final
                     this._beginLayer();
                     this._drawSwayPts(this.ribbon.pos, this.ribbon.colR, this.ribbon.colG, this.ribbon.colB, turnT, this.ribbon.u, 3.40, 1.50, seconds, false, 1.02);
                     this._flushLayer(0.95, 1.92, 1.06, RIBBON_M);
 
-                    // 8. Pétalos flotantes frontales
                     this._drawDriftPetals(seconds, phase, true);
 
-                    // 9. Suavizado mínimo + Tone Mapping fiel
                     const cols = this.cols, rows = this.rows, n = this.count;
                     boxBlurAxis(this.lightR, this.tmpR, cols, rows, 1, false, this.blurPrefix);
                     boxBlurAxis(this.tmpR, this.softR, cols, rows, 1, true, this.blurPrefix);
@@ -2231,7 +2304,7 @@
                 }
             }
 
-            // ---------- Painter ASCII + Glow sutil (Canvas 2D puro, sin WebGL) ----------
+            // ---------- Painter ASCII + Glow sutil ----------
             class Painter {
                 constructor(canvas, cols, rows, cellW, cellH, fontSize) {
                     this.canvas = canvas;
@@ -2367,7 +2440,7 @@
                     ctx.drawImage(this.maskCanvas, 0, 0);
                     ctx.globalCompositeOperation = "source-over";
 
-                    this._drawHud(bloom, Math.min(glow, 1.0), letters, stage);
+                    //this._drawHud(bloom, Math.min(glow, 1.0), letters, stage);
                 }
 
                 _buildGlow(eR, eG, eB) {
@@ -2438,6 +2511,8 @@
             }
 
             // ---------- Inicio, dedicatoria, interacción y bucle principal ----------
+            const startOverlay = document.getElementById("startOverlay");
+            const startBtn = document.getElementById("startBtn");
             const stage = document.getElementById("stage");
             const canvas = document.getElementById("scene");
             const hint = document.getElementById("hint");
@@ -2477,7 +2552,7 @@
             }
 
             let seconds = 0.0;
-            let paused = false;
+            let paused = true; // Espera a pulsar "Construir ramo"
             let lastTime = performance.now();
             let accumulator = 0;
             const frameInterval = 1.0 / FPS;
@@ -2495,7 +2570,7 @@
             let hintHidden = false;
 
             function hideHintSoon(delay = 0) {
-                if (hintHidden) return;
+                if (hintHidden || !hint) return;
                 hintHidden = true;
                 setTimeout(() => hint.classList.add("hidden"), delay);
             }
@@ -2549,7 +2624,6 @@
                 ];
             }
 
-            // Interacción en toda la pantalla negra (arrastrar / pellizcar -> regresa suave al soltar)
             const pointers = new Map();
             let isDragging = false;
             let dragStartX = 0, dragStartY = 0;
@@ -2564,7 +2638,7 @@
             }
 
             stage.addEventListener("pointerdown", (e) => {
-                if (e.target.closest("button, #dedication, .controls")) return;
+                if (e.target.closest("button, #dedication, .controls, #startOverlay")) return;
                 stage.setPointerCapture(e.pointerId);
                 pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
                 hideHintSoon(300);
@@ -2622,7 +2696,6 @@
                     isDragging = false;
                     stage.classList.remove("dragging");
 
-                    // Retorno suave a la posición inicial al soltar dedo o mouse
                     baseYaw = 0;
                     basePitch = 0;
                     hoverYaw = 0;
@@ -2677,6 +2750,7 @@
                 toggleBtn.textContent = paused ? "Reanudar" : "Pausa";
                 lastTime = performance.now();
             }
+
             function resetAnim() {
                 seconds = 0.0; accumulator = 0;
                 bursts.length = 0;
@@ -2684,6 +2758,9 @@
                 baseYaw = 0; basePitch = 0; hoverYaw = 0; hoverPitch = 0; targetZoom = 1.0;
                 dedShownOnce = false;
                 hideDedication();
+                bgMusic.currentTime = 0;
+                lastLyricIdx = -1;
+                lyricLine.textContent = "♪";
                 painter.draw(seconds, camYaw, camPitch, camZoom, bursts, pulse);
             }
 
@@ -2691,6 +2768,7 @@
             resetBtn.addEventListener("click", resetAnim);
 
             window.addEventListener("keydown", (e) => {
+                if (!startOverlay.classList.contains("hidden")) return;
                 if (e.code === "Space") { e.preventDefault(); togglePause(); }
                 else if (e.key === "r" || e.key === "R") resetAnim();
                 else if (e.key === "c" || e.key === "C") {
@@ -2757,6 +2835,176 @@
 
                 requestAnimationFrame(tick);
             }
+
+            // ---------- Música y letra sincronizada ----------
+            const bgMusic = document.getElementById("bgMusic");
+            const musicBtn = document.getElementById("musicBtn");
+            const lyricsBox = document.getElementById("lyricsBox");
+            const lyricLine = document.getElementById("lyricLine");
+
+            const LYRICS = [
+                { t: 0.00, text: "♪" },
+                { t: 11.34, text: "Miras como faltan árboles en las montañas" },
+                { t: 14.48, text: "Carretera, estás viendo por la ventana" },
+                { t: 16.66, text: "Contigo cada Lunes es como un fin de semana" },
+                { t: 19.86, text: "Pero no quiero que se acabe esto" },
+                { t: 22.64, text: "Tal vez mañana me veas como al resto" },
+                { t: 25.35, text: "Pero te apuesto que voy a estar" },
+                { t: 28.25, text: "Y ese trabajo que odias tanto" },
+                { t: 30.50, text: "Te lo quiero quitar de encima" },
+                { t: 35.56, text: "Y que a tu sonrisa no le falte nada" },
+                { t: 38.77, text: "Y con tu risa en la mañana" },
+                { t: 41.51, text: "Despertar" },
+                { t: 43.19, text: "Me tienes tan mal" },
+                { t: 45.75, text: "No quiero cambiar" },
+                { t: 48.91, text: "No puedo dejar de decir que te quiero" },
+                { t: 54.44, text: "No pienso mirarme nunca con nadie más" },
+                { t: 60.22, text: "Tienes lo que le había pedido al cielo" },
+                { t: 66.07, text: "Quiero que sepas que pienso en ti" },
+                { t: 68.49, text: "Quiero que escuches que pienso en ti" },
+                { t: 71.60, text: "Quiero que digas que pienso en ti" },
+                { t: 74.20, text: "Que veo al cielo y pienso en ti" },
+                { t: 75.92, text: "Quiero que sepas que pienso, que pienso, que pienso, que pienso en ti" },
+                { t: 80.13, text: "Quiero que escuches que pienso en ti" },
+                { t: 83.08, text: "Quiero que digas que pienso en ti" },
+                { t: 85.45, text: "Que veo al cielo y pienso en ti" },
+                { t: 86.95, text: "Quiero que sepas que pienso, que pienso, que pienso en-" },
+                { t: 89.81, text: "Y aunque siempre he sido bueno para explotar mi locura" },
+                { t: 93.30, text: "Ya no duermo porque tengo mil dudas" },
+                { t: 95.63, text: "Quisiera hablar con Dios y preguntarle por qué me hizo así" },
+                { t: 99.09, text: "Pero te tengo a ti y eso me ayuda" },
+                { t: 101.16, text: "Y si mañana me olvidas te lo recuerdo" },
+                { t: 104.32, text: "Soy quien te ama cuando lloras también" },
+                { t: 106.92, text: "Y es que te ríes tan bien que olvido que estoy haciendo" },
+                { t: 109.62, text: "Y es que te quiero hasta con el pie izquierdo" },
+                { t: 112.60, text: "Aunque" },
+                { t: 113.08, text: "Tal vez mañana me veas como al resto" },
+                { t: 115.76, text: "Pero te apuesto que voy a estar" },
+                { t: 118.54, text: "Y ese trabajo que odias tanto" },
+                { t: 120.92, text: "Te lo quiero quitar de encima" },
+                { t: 125.86, text: "Quiero que a tu sonrisa no le falte nada" },
+                { t: 129.21, text: "Y con tu risa en la mañana" },
+                { t: 131.99, text: "Despertar" },
+                { t: 133.77, text: "Me tienes tan mal" },
+                { t: 136.38, text: "No quiero cambiar" },
+                { t: 139.54, text: "No puedo dejar de decir que te quiero" },
+                { t: 145.08, text: "No pienso mirarme nunca con nadie más" },
+                { t: 150.42, text: "Tienes lo que le había pedido al cielo" },
+                { t: 156.25, text: "Quiero que sepas que pienso en ti" },
+                { t: 159.36, text: "Quiero que escuches que pienso en ti" },
+                { t: 162.61, text: "Quiero que digas que pienso en ti" },
+                { t: 164.95, text: "Que veo al cielo y pienso en ti" },
+                { t: 166.75, text: "Quiero que sepas que pienso, que pienso, que pienso, que pienso en ti" },
+                { t: 170.93, text: "Quiero que escuches que pienso en ti" },
+                { t: 174.09, text: "Quiero que digas que pienso en ti" },
+                { t: 176.14, text: "Que veo al cielo y pienso en ti" },
+                { t: 177.49, text: "Quiero que sepas que pienso, que pienso, que pienso en-" },
+                { t: 180.82, text: "Quiero jurarte que hay tiempos mejores" },
+                { t: 183.75, text: "Para que ya no llores" },
+                { t: 186.48, text: "Para que crezcan flores en tus huellas" },
+                { t: 188.75, text: "Y donde dejes lágrimas haya una estrella" },
+                { t: 191.13, text: "Que olvides tus errores, se queden en el pasado" },
+                { t: 194.03, text: "Quiero que el mundo te quiera como yo lo hago" },
+                { t: 196.49, text: "Ojalá que el mundo viera como tú lo miras" },
+                { t: 199.25, text: "Y puedas dormir tranquila aunque no esté a tu lado y" },
+                { t: 202.46, text: "Sé que no te debo nada a ti" },
+                { t: 205.37, text: "Y que no me pides nada a mi" },
+                { t: 208.23, text: "Pero quiero darte todo" },
+                { t: 213.72, text: "Y yo quiero verte sonreír" },
+                { t: 216.62, text: "Hasta al último respiro" },
+                { t: 222.35, text: "Así es el amor" },
+                { t: 228.46, text: "Tal vez mañana me veas como al resto" },
+                { t: 231.63, text: "Pero te apuesto que voy a estar" },
+                { t: 234.23, text: "Y ese trabajo que odias tanto" },
+                { t: 236.63, text: "Te lo quiero quitar de encima" },
+                { t: 241.32, text: "Quiero que a tu sonrisa no le falte nada" },
+                { t: 244.77, text: "Y con tu risa en la mañana" },
+                { t: 247.32, text: "Despertar" },
+                { t: 249.44, text: "Me tienes tan mal" },
+                { t: 252.33, text: "No quiero cambiar" },
+                { t: 254.98, text: "No puedo dejar de decir que te quiero" },
+                { t: 260.75, text: "No pienso mirarme nunca con nadie más" },
+                { t: 266.29, text: "Tienes lo que le había pedido al cielo" },
+                { t: 271.94, text: "Quiero que sepas que pienso en ti" },
+                { t: 275.20, text: "Quiero que escuches que pienso en ti" },
+                { t: 277.78, text: "Quiero que digas que pienso en ti" },
+                { t: 280.39, text: "Que veo al cielo y pienso en ti" },
+                { t: 282.29, text: "Quiero que sepas que pienso, que pienso, que pienso, que pienso en ti" },
+                { t: 286.40, text: "Quiero que escuches que pienso en ti" },
+                { t: 289.04, text: "Quiero que digas que pienso en ti" },
+                { t: 291.38, text: "Que veo al cielo y pienso en ti" },
+                { t: 293.26, text: "Quiero que sepas que pienso, que pienso, que pienso en-" },
+                { t: 297.17, text: "Nananananananana na" },
+                { t: 300.31, text: "Nananananananana na" },
+                { t: 302.94, text: "Nananana na" },
+                { t: 304.23, text: "Nananana na" },
+                { t: 306.17, text: "Nananana nana na" },
+                { t: 308.71, text: "Nananananananana na" },
+                { t: 311.25, text: "Nananananananana na" },
+                { t: 313.89, text: "Nananana na" },
+                { t: 315.93, text: "Nananana nana na" },
+                { t: 319.90, text: "♪" },
+            ];
+
+            let lastLyricIdx = -1;
+            let lyricTimer = null;
+
+            function setLyricText(newText) {
+                lyricLine.classList.add("changing");
+                clearTimeout(lyricTimer);
+                lyricTimer = setTimeout(() => {
+                    lyricLine.textContent = newText;
+                    lyricLine.classList.remove("changing");
+                }, 180);
+            }
+
+            bgMusic.addEventListener("timeupdate", () => {
+                const t = bgMusic.currentTime;
+                let idx = -1;
+                for (let i = LYRICS.length - 1; i >= 0; i--) {
+                    if (t >= LYRICS[i].t) {
+                        idx = i;
+                        break;
+                    }
+                }
+                if (idx !== -1 && idx !== lastLyricIdx) {
+                    lastLyricIdx = idx;
+                    setLyricText(LYRICS[idx].text);
+                }
+            });
+
+            async function toggleMusic() {
+                if (bgMusic.paused) {
+                    try {
+                        await bgMusic.play();
+                        musicBtn.textContent = "❚❚ Música";
+                        musicBtn.classList.add("playing");
+                        lyricsBox.classList.remove("hidden");
+                    } catch (err) {
+                        console.warn("No se pudo reproducir el audio:", err);
+                    }
+                } else {
+                    bgMusic.pause();
+                    musicBtn.textContent = "▶ Música";
+                    musicBtn.classList.remove("playing");
+                }
+            }
+
+            musicBtn.addEventListener("click", toggleMusic);
+
+            startBtn.addEventListener("click", async () => {
+                startOverlay.classList.add("hidden");
+                seconds = 0.0;
+                accumulator = 0;
+                paused = false;
+                toggleBtn.textContent = "Pausa";
+                lastTime = performance.now();
+                dedShownOnce = false;
+                hideDedication();
+                if (bgMusic.paused) {
+                    await toggleMusic();
+                }
+            });
 
             requestAnimationFrame(tick);
         })();
